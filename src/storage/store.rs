@@ -37,24 +37,41 @@ impl Store {
     }
 
     pub fn set(&mut self, key: &[u8], value: &[u8]) -> Result<bool> {
-        self.log.write(&Entry::from(key, value, false))?;
-        self.data.insert(key.to_vec(), value.to_vec());
-        Ok(true)
+        self.set_ex(key, value, StoreSetMode::Upsert)
     }
 
     pub fn delete(&mut self, key: &[u8]) -> Result<bool> {
-        if let Some(value) = self.data.remove(key) {
-            self.log.write(&Entry::from(key, &value, true))?;
+        if self.data.remove(key).is_some() {
+            self.log.write(&Entry::from(key, &[], true))?;
             Ok(true)
         } else {
             Ok(false)
         }
     }
+
+    fn set_ex(&mut self, key: &[u8], value: &[u8], mode: StoreSetMode) -> Result<bool> {
+        let exists = self.data.contains_key(key);
+        match mode {
+            StoreSetMode::Insert if exists => Ok(false),
+            StoreSetMode::Update if !exists => Ok(false),
+            _ => {
+                self.log.write(&Entry::from(key, value, false))?;
+                self.data.insert(key.to_vec(), value.to_vec());
+                Ok(true)
+            }
+        }
+    }
+}
+
+enum StoreSetMode {
+    Insert,
+    Update,
+    Upsert,
 }
 
 #[cfg(test)]
 mod test {
-    use super::Store;
+    use super::{Store, StoreSetMode};
     use std::fs::{OpenOptions, remove_file};
     use std::os::unix::fs::{FileExt, MetadataExt, OpenOptionsExt};
 
@@ -66,8 +83,8 @@ mod test {
         let filename = ".test_db";
         let mut store = Store::open(filename).unwrap();
         // Test set
-        store.set(&K1_BYTES, &V1_BYTES).unwrap();
-        store.set("k2".as_bytes(), "v2".as_bytes()).unwrap();
+        assert!(store.set(&K1_BYTES, &V1_BYTES).unwrap());
+        assert!(store.set("k2".as_bytes(), "v2".as_bytes()).unwrap());
         // Test get 'k1' (that exists)
         if let Some(k1_bytes) = store.get(&K1_BYTES).unwrap() {
             let k1 = str::from_utf8(k1_bytes).unwrap();
@@ -109,6 +126,58 @@ mod test {
             let hmm = str::from_utf8(hmm_bytes).unwrap();
             panic!("Expected `None` but got `'{hmm}'`");
         }
+        // Finally remove test db file.
+        remove_file(filename).unwrap();
+    }
+
+    #[test]
+    fn test_store_set_mode() {
+        let filename = ".test_db_set_mode";
+        let mut store = Store::open(filename).unwrap();
+
+        assert_eq!(
+            store
+                .set_ex(&K1_BYTES, &V1_BYTES, StoreSetMode::Update)
+                .unwrap(),
+            false,
+        );
+        assert_eq!(
+            store
+                .set_ex(&K1_BYTES, &V1_BYTES, StoreSetMode::Update)
+                .unwrap(),
+            false,
+        );
+        assert_eq!(
+            store
+                .set_ex(&K1_BYTES, &V1_BYTES, StoreSetMode::Insert)
+                .unwrap(),
+            true,
+        );
+        assert_eq!(
+            store
+                .set_ex(&K1_BYTES, "xx".as_bytes(), StoreSetMode::Insert)
+                .unwrap(),
+            false,
+        );
+        assert_eq!(
+            store
+                .set_ex(&K1_BYTES, "yy".as_bytes(), StoreSetMode::Update)
+                .unwrap(),
+            true,
+        );
+        assert_eq!(
+            store
+                .set_ex(&K1_BYTES, "zz".as_bytes(), StoreSetMode::Upsert)
+                .unwrap(),
+            true,
+        );
+        assert_eq!(
+            store
+                .set_ex("k2".as_bytes(), "tt".as_bytes(), StoreSetMode::Upsert)
+                .unwrap(),
+            true,
+        );
+
         // Finally remove test db file.
         remove_file(filename).unwrap();
     }
