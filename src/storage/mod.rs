@@ -1,3 +1,7 @@
-pub mod entry;
-pub mod log;
-pub mod store;
+mod entry;
+mod log;
+mod store;
+
+pub use entry::*;
+pub use log::*;
+pub use store::*;
