@@ -49,7 +49,7 @@ impl Store {
         }
     }
 
-    fn set_ex(&mut self, key: &[u8], value: &[u8], mode: StoreSetMode) -> Result<bool> {
+    pub(crate) fn set_ex(&mut self, key: &[u8], value: &[u8], mode: StoreSetMode) -> Result<bool> {
         let exists = self.data.contains_key(key);
         match mode {
             StoreSetMode::Insert if exists => Ok(false),
@@ -63,7 +63,7 @@ impl Store {
     }
 }
 
-enum StoreSetMode {
+pub(crate) enum StoreSetMode {
     Insert,
     Update,
     Upsert,

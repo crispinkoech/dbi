@@ -8,6 +8,14 @@ pub struct Table<'t> {
 }
 
 impl<'t> Table<'t> {
+    pub fn new(name: &'t str, columns: Vec<Column<'t>>, primary_keys: Vec<u8>) -> Self {
+        Self {
+            name,
+            columns,
+            primary_keys,
+        }
+    }
+
     /// We pre-allocate the row with `Cell::Null`s to make later encoding and decoding
     /// simpler i.e. the predefined location of each column/cell in the row is set prior.
     /// Care must thus be taken when encoding/decoding rows to ensure that the correct
@@ -24,6 +32,12 @@ pub struct Column<'c> {
     column_type: ColumnType,
 }
 
+impl<'c> Column<'c> {
+    pub fn new(name: &'c str, column_type: ColumnType) -> Self {
+        Self { name, column_type }
+    }
+}
+
 /// Reduntant type to represent the column type. We can do away with this if we change
 /// the layout of Cells i.e. use a struct with a type and value/data field.
 #[derive(PartialEq)]
@@ -36,7 +50,7 @@ pub enum ColumnType {
 
 /// Represents a sequence of columns for each row
 #[derive(Debug, PartialEq)]
-pub struct Row<'r>(Vec<Cell<'r>>);
+pub struct Row<'r>(pub(crate) Vec<Cell<'r>>);
 
 impl<'r> Row<'r> {
     // When encoding the key, we add `table.name` as well as `0xOO` to help distinguish
@@ -193,24 +207,15 @@ mod test {
 
     #[test]
     fn test_row() {
-        let table = Table {
-            name: "link",
-            columns: vec![
-                Column {
-                    name: "time",
-                    column_type: ColumnType::I64,
-                },
-                Column {
-                    name: "src",
-                    column_type: ColumnType::String,
-                },
-                Column {
-                    name: "dst",
-                    column_type: ColumnType::String,
-                },
+        let table = Table::new(
+            "link",
+            vec![
+                Column::new("time", ColumnType::I64),
+                Column::new("src", ColumnType::String),
+                Column::new("dst", ColumnType::String),
             ],
-            primary_keys: vec![1, 2],
-        };
+            vec![1, 2],
+        );
 
         let row = Row(vec![Cell::I64(123), Cell::String("a"), Cell::String("b")]);
         let key = &[108, 105, 110, 107, 0, 2, 1, 0, 0, 0, 97, 2, 1, 0, 0, 0, 98];
